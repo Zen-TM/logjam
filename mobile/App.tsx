@@ -255,10 +255,10 @@ export default function App() {
                   // The privacy line held only partly. Say so — the next person
                   // to use this phone would otherwise inherit the remains
                   // silently.
-                  reportWipeIncomplete: (failed) =>
+                  reportWipeIncomplete: ({ failed, reasons }) =>
                     Alert.alert(
                       t`Some data couldn't be removed`,
-                      t`This phone kept your ${failed.join(" and ")}. Signing out anyway; clear Logjam GPS's storage in Android settings to be sure.`,
+                      t`This phone kept your ${failed.join(" and ")}. Signing out anyway; clear Logjam GPS's storage in Android settings to be sure.\n\nReason: ${reasons.join("; ")}`,
                     ),
                   finish: () => auth.signOut(),
                 })

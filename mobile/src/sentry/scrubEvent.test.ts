@@ -351,6 +351,17 @@ describe("a file-system error from an export", () => {
       "Location '[redacted-url] isn't writable. [redacted-url]",
     );
   });
+
+  // Mutation that turns it red: drop the bare-path pattern, or end it at the
+  // first space, and the file's name reaches Sentry.
+  it("reaches a report without a native error's bare path", () => {
+    const message =
+      "Unable to delete file: /data/user/0/earth.logjam.gps/cache/Secret Falls.gpx";
+    const event = scrubEvent({ exception: { values: [{ value: message }] } });
+    expect(event.exception?.values?.[0]?.value).toBe(
+      "Unable to delete file: [redacted-path]",
+    );
+  });
 });
 
 describe("the typed search query", () => {

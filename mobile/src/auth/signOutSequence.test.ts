@@ -30,7 +30,7 @@ function steps(
     reportEverywhereFailed: vi.fn(() => void calls.push("alert")),
     unregisterPush: log("unregisterPush"),
     dropNotificationTap: vi.fn(() => void calls.push("dropTap")),
-    wipe: log("wipe", { failed: [] }),
+    wipe: log("wipe", { failed: [], reasons: [] }),
     reportWipeIncomplete: vi.fn(() => void calls.push("wipeAlert")),
     finish: log("finish"),
     ...overrides(calls),
@@ -109,7 +109,7 @@ describe("an ordinary sign out", () => {
       everywhere: false,
       wipe: vi.fn(async () => {
         calls.push("wipe");
-        return { failed: ["photos"] };
+        return { failed: ["photos"], reasons: ["media-cache: error"] };
       }),
     }));
     await runSignOut(s);

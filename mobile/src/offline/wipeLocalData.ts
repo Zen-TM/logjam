@@ -27,7 +27,9 @@
 // PRIVACY: this IS the privacy boundary between two users of one phone. A
 // failure to delete is worth surfacing, so per-store failures are collected and
 // returned rather than swallowed — but one failing store never prevents the
-// others from being cleared.
+// others from being cleared. A step that throws is tried once more first: a
+// library still writing to the folder being deleted fails one pass and not the
+// next.
 import { clearWeatherTile, t } from "@logjam/shared";
 import { OfflineManager } from "@maplibre/maplibre-react-native";
 import * as FileSystem from "expo-file-system/legacy";
@@ -65,7 +67,9 @@ import {
   resumePlaceRegistryAfterWipe,
   stopPlaceRegistryForWipe,
 } from "./placeRegistry";
+import { cacheEntryLabel, wipeFailureCause } from "./wipeFailure";
 import { OFFLINE_TABLES } from "./wipedStores";
+import { reportWipeFailure } from "../sentry/reportWipeFailure";
 
 /**
  * How long a worker gets to stop before the wipe proceeds without it. Both
@@ -76,9 +80,14 @@ import { OFFLINE_TABLES } from "./wipedStores";
  */
 const STOP_TIMEOUT_MS = 10_000;
 
+/** How long a failed step waits before its second try. */
+const RETRY_DELAY_MS = 300;
+
 export type WipeResult = {
   /** Human-readable names of stores that could not be cleared. Empty = clean. */
   failed: string[];
+  /** Why, one per failed step, in `wipeFailure.ts`'s fixed words. */
+  reasons: string[];
 };
 
 /**
@@ -89,7 +98,25 @@ export type WipeResult = {
  * not ask, and by the time it runs the decision is already made.
  */
 export async function wipeAllLocalData(): Promise<WipeResult> {
-  const failed: string[] = [];
+  const failed = new Set<string>();
+  const reasons: string[] = [];
+  const fail = (store: string, step: string, cause: string) => {
+    console.error(`Wipe: ${step}: ${cause}`);
+    failed.add(store);
+    reasons.push(`${step}: ${cause}`);
+  };
+  /** One step, tried twice. `step` is a fixed name, never a user's. */
+  const clear = async (
+    store: string,
+    step: string,
+    work: () => Promise<unknown>,
+  ) => {
+    try {
+      await twice(work);
+    } catch (err) {
+      fail(store, step, wipeFailureCause(err));
+    }
+  };
 
   // STOP THE PRODUCERS FIRST. A region download or a GeoPDF import running
   // through the wipe re-created the directory the wipe had just deleted and
@@ -110,30 +137,37 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
   // (wipeLocalData.test.ts, "moves the sharpened areas' epoch before it
   // forgets the area list").
   stopSharpenedAreasForWipe();
-  const stopped = await Promise.all([
-    stoppedInTime(cancelAllRegionDownloads()),
+  const stop = async (step: string, work: () => Promise<void>) => {
+    try {
+      if (!(await stoppedInTime(twice(work))))
+        fail(t`an active download`, step, "still running");
+    } catch (err) {
+      fail(t`an active download`, step, wipeFailureCause(err));
+    }
+  };
+  await Promise.all([
+    stop("region downloads", () => cancelAllRegionDownloads()),
     // The merged NSW map is copied from the saves: held until the deletes are done.
-    stoppedInTime(stopNswStoreForWipe()),
-    stoppedInTime(stopGeoPdfImportRun()),
-    stoppedInTime(stopTrackRecordingForWipe()),
-    stoppedInTime(stopWeatherForWipe()),
-    stoppedInTime(stopGaugesForWipe()),
-    stoppedInTime(stopWeatherMapForWipe()),
-    stoppedInTime(forgetSharpenedAreas()),
-    stoppedInTime(stopPlansForWipe()),
-    stoppedInTime(stopMediaDownloadsForWipe()),
-    stoppedInTime(stopNotificationsForWipe()),
+    stop("NSW map", () => stopNswStoreForWipe()),
+    stop("GeoPDF import", () => stopGeoPdfImportRun()),
+    stop("track recording", () => stopTrackRecordingForWipe()),
+    stop("weather", () => stopWeatherForWipe()),
+    stop("river gauges", () => stopGaugesForWipe()),
+    stop("weather map", () => stopWeatherMapForWipe()),
+    stop("sharpened areas", () => forgetSharpenedAreas()),
+    stop("plans", () => stopPlansForWipe()),
+    stop("media downloads", () => stopMediaDownloadsForWipe()),
+    stop("notifications", () => stopNotificationsForWipe()),
     // A swiped-away notification waiting out its Undo toast would otherwise
     // settle into the next account's outbox.
-    stoppedInTime(stopPendingNotificationDeletesForWipe()),
+    stop("notification deletes", () => stopPendingNotificationDeletesForWipe()),
     // The place registry refresh is a producer too: held from here until the
     // lapse below has finished (nothing fetched, nothing installed), or a copy
     // of the departing account's region landing after the lapse would outlive it.
-    stoppedInTime(stopPlaceRegistryForWipe()),
+    stop("place registry", () => stopPlaceRegistryForWipe()),
     // Writes beside the saved clips, and holds their names in memory.
-    stoppedInTime(stopAreaNamesForWipe()),
+    stop("area names", () => stopAreaNamesForWipe()),
   ]);
-  if (stopped.some((ok) => !ok)) failed.push(t`an active download`);
 
   // The place registry refresh is held since its stop above: it resumes however
   // this ends, or one step that throws would leave it held until the next wipe.
@@ -183,22 +217,14 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     // A static import on purpose: in a dev build every `import()` is a fetch
     // from Metro, so this step failed whenever the dev server was unreachable
     // (release bundles resolve it in-process). Sign-out must not depend on it.
-    try {
-      await OfflineManager.resetDatabase();
-    } catch (err) {
-      console.error(err);
-      failed.push(t`map data cache`);
-    }
+    await clear(t`map data cache`, "map tile cache", () =>
+      OfflineManager.resetDatabase(),
+    );
 
     // Mirror + outbox + conflict shelf + notifications cache + sync bookkeeping.
-    try {
-      await wipeAllSyncData();
-    } catch (err) {
-      console.error(err);
-      failed.push(t`synced data`);
-    }
+    await clear(t`synced data`, "sync tables", wipeAllSyncData);
 
-    try {
+    await clear(t`offline maps and tracks`, "offline tables", async () => {
       const db = await getOfflineDb();
       await withSyncTransaction(db, async () => {
         for (const table of OFFLINE_TABLES) {
@@ -210,10 +236,7 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
         await db.runAsync("DROP TABLE IF EXISTS waypoint");
       });
       notifyRegistryChanged();
-    } catch (err) {
-      console.error(err);
-      failed.push(t`offline maps and tracks`);
-    }
+    });
 
     // The place registries of the regions the departing account chose or saved a
     // map over: with the chosen regions forgotten and the saved maps gone above,
@@ -221,22 +244,15 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     // chose (placeRegistry.ts, WHICH COPIES). After the registry rows, because
     // "saved a map over" is read from them, and after the downloads are
     // cancelled, because a save still queued keeps its region.
-    try {
-      await lapsePlaceRegistries();
-    } catch (err) {
-      console.error(err);
-      failed.push(t`place names`);
-    }
+    await clear(t`place names`, "place registries", lapsePlaceRegistries);
 
     // Files last: the registry rows that point at them are already gone, so a
     // failure here leaves orphaned blobs rather than rows pointing at nothing.
     for (const dir of WIPED_DIRS) {
-      try {
-        await FileSystem.deleteAsync(dir, { idempotent: true });
-      } catch (err) {
-        console.error(err);
-        failed.push(t`downloaded files`);
-      }
+      // Ours, so its name says nothing about the user.
+      await clear(t`downloaded files`, dir.split("/").at(-2) ?? "folder", () =>
+        FileSystem.deleteAsync(dir, { idempotent: true }),
+      );
     }
 
     // Then everything else in the app's cache directory. The OS pickers copy
@@ -255,19 +271,18 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     // Last, and non-fatal: the privacy-critical stores above are already gone by
     // the time this runs, so a cache that will not empty is reported like any
     // other failed store rather than costing the rest of the wipe.
-    try {
+    let entries: string[] = [];
+    await clear(t`cached files`, "cache", async () => {
       if (!CACHE_ROOT) throw new Error("No cacheDirectory to empty");
-      for (const entry of await FileSystem.readDirectoryAsync(CACHE_ROOT)) {
-        await FileSystem.deleteAsync(`${CACHE_ROOT}${entry}`, {
-          idempotent: true,
-        });
-      }
-    } catch (err) {
-      console.error(err);
-      failed.push(t`cached files`);
-    }
+      entries = await FileSystem.readDirectoryAsync(CACHE_ROOT);
+    });
+    for (const entry of entries)
+      await clear(t`cached files`, `cache ${cacheEntryLabel(entry)}`, () =>
+        FileSystem.deleteAsync(`${CACHE_ROOT}${entry}`, { idempotent: true }),
+      );
 
-    return { failed };
+    if (reasons.length > 0) reportWipeFailure(reasons);
+    return { failed: [...failed], reasons };
   } finally {
     resumeMediaDownloadsAfterWipe();
     resumePlaceRegistryAfterWipe();
@@ -276,7 +291,16 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
   }
 }
 
-/** True when `work` finished on its own; false when the timeout beat it. */
+async function twice(work: () => Promise<unknown>): Promise<void> {
+  try {
+    await work();
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    await work();
+  }
+}
+
+/** True when `work` finished on its own; false when the timeout beat it. Throws as it does. */
 async function stoppedInTime(work: Promise<void>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -286,9 +310,6 @@ async function stoppedInTime(work: Promise<void>): Promise<boolean> {
         timer = setTimeout(() => resolve(false), STOP_TIMEOUT_MS);
       }),
     ]);
-  } catch (err) {
-    console.error(err);
-    return false;
   } finally {
     clearTimeout(timer);
   }

@@ -56,7 +56,7 @@ const finishSignIn = (idToken: string) =>
 beforeEach(() => {
   calls.length = 0;
   readPreviousIdentity.mockReset().mockResolvedValue(null);
-  wipeAllLocalData.mockReset().mockResolvedValue({ failed: [] });
+  wipeAllLocalData.mockReset().mockResolvedValue({ failed: [], reasons: [] });
   apiFetch.mockReset().mockResolvedValue(undefined);
 });
 
@@ -102,7 +102,7 @@ describe("finishSignIn", () => {
   // Mutation: commit (store the new tokens) before or despite a failed wipe.
   it("stores nothing when the wipe fails", async () => {
     readPreviousIdentity.mockResolvedValue({ sub: "old", username: "o" });
-    wipeAllLocalData.mockResolvedValue({ failed: ["photos"] });
+    wipeAllLocalData.mockResolvedValue({ failed: ["photos"], reasons: [] });
     const result = await finishSignIn("new");
     expect(result).toMatchObject({ ok: false });
     expect(calls).toEqual(["unregisterPush", "wipe"]);
