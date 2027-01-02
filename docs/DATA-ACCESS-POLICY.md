@@ -117,7 +117,8 @@ _deliberate, recorded, and impossible-to-hide_:
   traffic. The host's own scheduled jobs (a health check and the backup) connect as a third role that
   cannot connect to the application's database at all. One exception runs the
   application's own code, as the application role, in a one-off task I launch:
-  sending a message to every user, or to one user to answer them
+  sending a message to every user, or to one user to answer them or to tell them
+  something about their account
   ([`operations/announcements.md`](operations/announcements.md)).
   Each launch, with its command and the message, is a CloudTrail
   management event in the WORM log. The announcement task reads only account
