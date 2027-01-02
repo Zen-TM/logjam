@@ -1,8 +1,8 @@
 diff --git a/node_modules/@react-navigation/bottom-tabs/lib/module/views/BottomTabView.js b/node_modules/@react-navigation/bottom-tabs/lib/module/views/BottomTabView.js
-index c9496b2..ae864c6 100644
+index 752ba2d..094cc7f 100644
 --- a/node_modules/@react-navigation/bottom-tabs/lib/module/views/BottomTabView.js
 +++ b/node_modules/@react-navigation/bottom-tabs/lib/module/views/BottomTabView.js
-@@ -257,9 +257,11 @@ const TabScene = /*#__PURE__*/React.memo(function TabScene({
+@@ -300,9 +300,11 @@ const TabScene = /*#__PURE__*/React.memo(function TabScene({
    : animationEnabled && isAnimatingRoute ? STATE_TRANSITIONING_OR_BELOW_TOP // screen visible during transition
    : STATE_INACTIVE;
    return /*#__PURE__*/_jsx(MaybeScreen, {
@@ -18,10 +18,10 @@ index c9496b2..ae864c6 100644
      enabled: detachInactiveScreens,
      freezeOnBlur: freezeOnBlur,
 diff --git a/node_modules/@react-navigation/bottom-tabs/src/views/BottomTabView.tsx b/node_modules/@react-navigation/bottom-tabs/src/views/BottomTabView.tsx
-index 009b05c..42f904e 100644
+index 8d6e592..461761b 100644
 --- a/node_modules/@react-navigation/bottom-tabs/src/views/BottomTabView.tsx
 +++ b/node_modules/@react-navigation/bottom-tabs/src/views/BottomTabView.tsx
-@@ -382,7 +382,8 @@ const TabScene = React.memo(function TabScene({
+@@ -416,7 +416,8 @@ const TabScene = React.memo(function TabScene({
  
    return (
      <MaybeScreen
