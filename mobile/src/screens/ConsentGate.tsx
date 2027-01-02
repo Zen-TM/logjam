@@ -193,7 +193,6 @@ const useStyles = makeStyles((theme, textRole) => ({
     flexGrow: 1,
     justifyContent: "center",
     padding: spacing(3),
-    gap: spacing(2),
   },
   title: { ...textRole.title, color: theme.text },
   body: {

@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+// Every other form is in a sheet (mobile/DESIGN.md §6), so the screens folder is
+// where a full-screen one goes.
 const SCREENS = join(__dirname, "../screens");
 const read = (path: string) => readFileSync(path, "utf8");
 

@@ -106,7 +106,7 @@ export function TextField({
         focused && styles.inputFocused,
         error ? styles.inputError : null,
         accessory != null && styles.grow,
-        accessoryInside && styles.roomInside,
+        accessory != null && accessoryInside && styles.roomInside,
       ]}
       value={value}
       onChangeText={onChangeText}

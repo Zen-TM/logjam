@@ -269,7 +269,11 @@ export default function App() {
           // One screen for chooser and signIn: the landing screen IS the
           // sign-in screen, and the only thing the two states change is whether
           // "continue without an account" is on offer.
-          <SafeAreaView style={styles.authSafeArea}>
+          <SafeAreaView
+            // LandingScreen takes the bottom inset, which the keyboard covers.
+            edges={["top", "left", "right"]}
+            style={styles.authSafeArea}
+          >
             <LandingScreen auth={auth} />
           </SafeAreaView>
         )}
