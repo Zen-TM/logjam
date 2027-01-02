@@ -69,6 +69,7 @@ describe("kit containers that stack children", () => {
     ["ListEnd.tsx", "end"],
     ["Field.tsx", "field"],
     ["Field.tsx", "stack"],
+    ["FormScroll.tsx", "content"],
     ["Screen.tsx", "scrollContent"],
     ["Hero.tsx", "hero"],
     ["BottomSheet.tsx", "content"],

@@ -8,6 +8,7 @@ import {
 } from "react-native";
 
 import {
+  controlSize,
   radius,
   spacing,
   makeStyles,
@@ -45,6 +46,8 @@ type TextFieldProps = {
   /** Drawn beside the input box, centred on IT rather than on the label above
    *  — e.g. a remove button. */
   accessory?: React.ReactNode;
+  /** Draws the accessory, one `IconButton`, inside the input at its end. */
+  accessoryInside?: boolean;
 } & Pick<
   TextInputProps,
   | "secureTextEntry"
@@ -78,6 +81,7 @@ export function TextField({
   multiline,
   inputRef,
   accessory,
+  accessoryInside,
   onBlur,
   ...inputProps
 }: TextFieldProps) {
@@ -102,6 +106,7 @@ export function TextField({
         focused && styles.inputFocused,
         error ? styles.inputError : null,
         accessory != null && styles.grow,
+        accessory != null && accessoryInside && styles.roomInside,
       ]}
       value={value}
       onChangeText={onChangeText}
@@ -131,7 +136,11 @@ export function TextField({
       {accessory != null ? (
         <View style={styles.inputRow}>
           {input}
-          {accessory}
+          {accessoryInside ? (
+            <View style={styles.inside}>{accessory}</View>
+          ) : (
+            accessory
+          )}
         </View>
       ) : (
         input
@@ -146,6 +155,7 @@ export function PasswordField(
     TextFieldProps,
     | "secureTextEntry"
     | "accessory"
+    | "accessoryInside"
     | "autoCapitalize"
     | "autoCorrect"
     | "keyboardType"
@@ -162,6 +172,7 @@ export function PasswordField(
       // Not `keyboardType="visible-password"` while shown: React Native's
       // `secureTextEntry` clears its flags, and Android is left with an input
       // type that is no text at all. This one is text with suggestions off.
+      accessoryInside
       accessory={
         <IconButton
           icon={shown ? "hide" : "show"}
@@ -188,6 +199,14 @@ const useStyles = makeStyles((theme, textRole) => ({
   },
   inputRow: { flexDirection: "row", alignItems: "center", gap: spacing(1) },
   grow: { flex: 1 },
+  roomInside: { paddingRight: controlSize.md + spacing(0.5) },
+  inside: {
+    position: "absolute",
+    right: spacing(0.5),
+    top: 0,
+    bottom: 0,
+    justifyContent: "center",
+  },
   multiline: { minHeight: 96, textAlignVertical: "top" },
   inputFocused: { borderColor: theme.accent },
   // Findable while scrolling a long form, not only once the line under it is read.
