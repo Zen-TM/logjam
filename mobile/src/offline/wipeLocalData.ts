@@ -86,7 +86,7 @@ const RETRY_DELAY_MS = 300;
 export type WipeResult = {
   /** Human-readable names of stores that could not be cleared. Empty = clean. */
   failed: string[];
-  /** Why, one per failed step, in `wipeFailure.ts`'s fixed words. */
+  /** Why, one per failed step, in `wipeFailure.ts`'s codes. */
   reasons: string[];
 };
 
@@ -140,33 +140,33 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
   const stop = async (step: string, work: () => Promise<void>) => {
     try {
       if (!(await stoppedInTime(twice(work))))
-        fail(t`an active download`, step, "still running");
+        fail(t`an active download`, step, "still-running");
     } catch (err) {
       fail(t`an active download`, step, wipeFailureCause(err));
     }
   };
   await Promise.all([
-    stop("region downloads", () => cancelAllRegionDownloads()),
+    stop("region-downloads", () => cancelAllRegionDownloads()),
     // The merged NSW map is copied from the saves: held until the deletes are done.
-    stop("NSW map", () => stopNswStoreForWipe()),
-    stop("GeoPDF import", () => stopGeoPdfImportRun()),
-    stop("track recording", () => stopTrackRecordingForWipe()),
+    stop("nsw-map", () => stopNswStoreForWipe()),
+    stop("geopdf-import", () => stopGeoPdfImportRun()),
+    stop("track-recording", () => stopTrackRecordingForWipe()),
     stop("weather", () => stopWeatherForWipe()),
-    stop("river gauges", () => stopGaugesForWipe()),
-    stop("weather map", () => stopWeatherMapForWipe()),
-    stop("sharpened areas", () => forgetSharpenedAreas()),
+    stop("river-gauges", () => stopGaugesForWipe()),
+    stop("weather-map", () => stopWeatherMapForWipe()),
+    stop("sharpened-areas", () => forgetSharpenedAreas()),
     stop("plans", () => stopPlansForWipe()),
-    stop("media downloads", () => stopMediaDownloadsForWipe()),
+    stop("media-downloads", () => stopMediaDownloadsForWipe()),
     stop("notifications", () => stopNotificationsForWipe()),
     // A swiped-away notification waiting out its Undo toast would otherwise
     // settle into the next account's outbox.
-    stop("notification deletes", () => stopPendingNotificationDeletesForWipe()),
+    stop("notification-deletes", () => stopPendingNotificationDeletesForWipe()),
     // The place registry refresh is a producer too: held from here until the
     // lapse below has finished (nothing fetched, nothing installed), or a copy
     // of the departing account's region landing after the lapse would outlive it.
-    stop("place registry", () => stopPlaceRegistryForWipe()),
+    stop("place-registry", () => stopPlaceRegistryForWipe()),
     // Writes beside the saved clips, and holds their names in memory.
-    stop("area names", () => stopAreaNamesForWipe()),
+    stop("area-names", () => stopAreaNamesForWipe()),
   ]);
 
   // The place registry refresh is held since its stop above: it resumes however
@@ -217,14 +217,14 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     // A static import on purpose: in a dev build every `import()` is a fetch
     // from Metro, so this step failed whenever the dev server was unreachable
     // (release bundles resolve it in-process). Sign-out must not depend on it.
-    await clear(t`map data cache`, "map tile cache", () =>
+    await clear(t`map data cache`, "map-tile-cache", () =>
       OfflineManager.resetDatabase(),
     );
 
     // Mirror + outbox + conflict shelf + notifications cache + sync bookkeeping.
-    await clear(t`synced data`, "sync tables", wipeAllSyncData);
+    await clear(t`synced data`, "sync-tables", wipeAllSyncData);
 
-    await clear(t`offline maps and tracks`, "offline tables", async () => {
+    await clear(t`offline maps and tracks`, "offline-tables", async () => {
       const db = await getOfflineDb();
       await withSyncTransaction(db, async () => {
         for (const table of OFFLINE_TABLES) {
@@ -244,7 +244,7 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     // chose (placeRegistry.ts, WHICH COPIES). After the registry rows, because
     // "saved a map over" is read from them, and after the downloads are
     // cancelled, because a save still queued keeps its region.
-    await clear(t`place names`, "place registries", lapsePlaceRegistries);
+    await clear(t`place names`, "place-registries", lapsePlaceRegistries);
 
     // Files last: the registry rows that point at them are already gone, so a
     // failure here leaves orphaned blobs rather than rows pointing at nothing.
@@ -277,7 +277,7 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
       entries = await FileSystem.readDirectoryAsync(CACHE_ROOT);
     });
     for (const entry of entries)
-      await clear(t`cached files`, `cache ${cacheEntryLabel(entry)}`, () =>
+      await clear(t`cached files`, `cache/${cacheEntryLabel(entry)}`, () =>
         FileSystem.deleteAsync(`${CACHE_ROOT}${entry}`, { idempotent: true }),
       );
 

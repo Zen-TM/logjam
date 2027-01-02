@@ -442,8 +442,8 @@ describe("wipeAllLocalData", () => {
     expect(reasons).toEqual([
       "plans: error",
       "logjam-scratch: error",
-      "cache image_cache: error",
-      "cache other: error",
+      "cache/image_cache: error",
+      "cache/other: error",
     ]);
     expect(reportWipeFailure).toHaveBeenCalledExactlyOnceWith(reasons);
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(
@@ -485,7 +485,7 @@ describe("wipeAllLocalData and the MapLibre tile cache", () => {
     resetDatabase.mockRejectedValue(new Error("boom"));
     expect(await wipeAllLocalData()).toEqual({
       failed: ["map data cache"],
-      reasons: ["map tile cache: error"],
+      reasons: ["map-tile-cache: error"],
     });
     expect(events).toContain("sql:DELETE FROM map_artifact");
   });

@@ -1,28 +1,28 @@
-// Why a step of the sign-out wipe failed, in words safe to show and to send.
+// Why a step of the sign-out wipe failed, as codes safe to show and to send.
 //
 // PRIVACY: a native delete error carries the whole path, and an imported file's
 // path ends in its name, which is often a place's. So nothing of a message is
-// passed on but the phrases listed here. Guard: wipeFailure.test.ts.
-const KNOWN_CAUSES = [
-  "unable to delete file",
-  "unable to delete directory",
-  "directory is not empty",
-  "failed to list contents",
-  "no such file",
-  "permission denied",
-  "isn't deletable",
-  "database is locked",
-  "disk is full",
-  "no space left",
-  "disk i/o error",
-  "readonly database",
+// passed on but which of these it matches. Guard: wipeFailure.test.ts.
+const KNOWN_CAUSES: readonly (readonly [code: string, seen: RegExp])[] = [
+  ["undeletable-file", /unable to delete file/i],
+  ["undeletable-directory", /unable to delete directory|isn't deletable/i],
+  ["directory-not-empty", /directory is not empty/i],
+  ["unlistable-directory", /failed to list contents/i],
+  ["missing-file", /no such file/i],
+  ["permission-denied", /permission denied/i],
+  ["database-locked", /database is locked/i],
+  ["database-readonly", /readonly database/i],
+  ["disk-full", /disk is full|no space left/i],
+  ["disk-error", /disk i\/o error/i],
 ];
 
-/** An error as the known phrases its message holds, else only "error". */
+/** An error as the codes its message matches, else only "error". */
 export function wipeFailureCause(err: unknown): string {
-  const message = err instanceof Error ? err.message.toLowerCase() : "";
-  const known = KNOWN_CAUSES.filter((cause) => message.includes(cause));
-  return known.length > 0 ? known.join(", ") : "error";
+  const message = err instanceof Error ? err.message : "";
+  const codes = KNOWN_CAUSES.filter(([, seen]) => seen.test(message)).map(
+    ([code]) => code,
+  );
+  return codes.length > 0 ? codes.join("+") : "error";
 }
 
 // What libraries keep in the cache directory. An entry outside this list may
