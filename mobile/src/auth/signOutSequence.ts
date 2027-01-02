@@ -6,6 +6,8 @@
 // fail the second, and the provider's GlobalSignOut after the user has
 // confirmed. Either failing leaves the phone signed in with its data
 // (Guard: signOutSequence.test.ts).
+import type { WipeResult } from "../offline/wipeLocalData";
+
 export type SignOutSteps = {
   everywhere: boolean;
   /** The account is already gone: nothing to ask, nothing to end remotely. */
@@ -19,8 +21,8 @@ export type SignOutSteps = {
   unregisterPush: () => Promise<void>;
   /** A notification tap held for this account must not open for the next. */
   dropNotificationTap: () => void;
-  wipe: () => Promise<{ failed: string[] }>;
-  reportWipeIncomplete: (failed: string[]) => void;
+  wipe: () => Promise<WipeResult>;
+  reportWipeIncomplete: (wiped: WipeResult) => void;
   /** Clears the tokens and identity and lands on the chooser. */
   finish: () => Promise<void>;
 };
@@ -46,6 +48,6 @@ export async function runSignOut(steps: SignOutSteps): Promise<void> {
   await steps.unregisterPush();
   steps.dropNotificationTap();
   const wiped = await steps.wipe();
-  if (wiped.failed.length > 0) steps.reportWipeIncomplete(wiped.failed);
+  if (wiped.failed.length > 0) steps.reportWipeIncomplete(wiped);
   await steps.finish();
 }

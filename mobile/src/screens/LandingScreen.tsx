@@ -25,11 +25,13 @@
 // (`CrashReportConsent`, mounted from App.tsx), for a guest and a signed-in
 // user alike.
 import { useState } from "react";
-import { Image, ScrollView, Text, View } from "react-native";
+import { Image, Text, View } from "react-native";
+
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { useAuth } from "../auth/useAuth";
 import { radius, spacing, makeStyles, muted } from "../theme";
-import { Button, ErrorBanner, FormStack } from "../ui";
+import { Button, ErrorBanner, FormScroll, FormStack } from "../ui";
 import { AccountForms } from "./AccountForms";
 import { t } from "@logjam/shared";
 
@@ -37,6 +39,7 @@ type Auth = ReturnType<typeof useAuth>;
 
 export function LandingScreen({ auth }: { auth: Auth }) {
   const styles = useStyles();
+  const insets = useSafeAreaInsets();
 
   // A guest LINKING an account is the only visitor with somewhere else to go,
   // so they get "Back"; everyone else can still go on without an account.
@@ -48,9 +51,11 @@ export function LandingScreen({ auth }: { auth: Auth }) {
 
   return (
     <View style={styles.root}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
+      <FormScroll
+        contentStyle={[
+          styles.scroll,
+          { paddingBottom: insets.bottom + spacing(3) },
+        ]}
       >
         <View style={styles.mark}>
           <Image
@@ -83,7 +88,7 @@ export function LandingScreen({ auth }: { auth: Auth }) {
             onContinue={auth.chooseGuest}
           />
         )}
-      </ScrollView>
+      </FormScroll>
     </View>
   );
 }
@@ -180,7 +185,6 @@ const useStyles = makeStyles((theme, textRole) => ({
     flexGrow: 1,
     justifyContent: "center",
     padding: spacing(3),
-    gap: spacing(2),
   },
   mark: { alignItems: "center", gap: spacing(0.5) },
   // The app icon is a mark, not a wordmark: it carries its own dark ground, so

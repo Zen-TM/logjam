@@ -32,6 +32,7 @@ import {
   type SignOutConfirm,
 } from "./src/offline/signOutConfirm";
 import { wipeAllLocalData } from "./src/offline/wipeLocalData";
+import { reportWipeFailure } from "./src/sentry/reportWipeFailure";
 import { unregisterPushNotifications } from "./src/notifications/pushRegistration";
 import { LandingScreen } from "./src/screens/LandingScreen";
 import { CrashReportConsent } from "./src/screens/CrashReportConsent";
@@ -255,11 +256,13 @@ export default function App() {
                   // The privacy line held only partly. Say so — the next person
                   // to use this phone would otherwise inherit the remains
                   // silently.
-                  reportWipeIncomplete: (failed) =>
+                  reportWipeIncomplete: ({ failed, reasons }) => {
+                    reportWipeFailure(reasons);
                     Alert.alert(
                       t`Some data couldn't be removed`,
-                      t`This phone kept your ${failed.join(" and ")}. Signing out anyway; clear Logjam GPS's storage in Android settings to be sure.`,
-                    ),
+                      t`This phone kept your ${failed.join(" and ")}. Signing out anyway; clear Logjam GPS's storage in Android settings to be sure.\n\nReason: ${reasons.join("; ")}`,
+                    );
+                  },
                   finish: () => auth.signOut(),
                 })
               }
@@ -269,7 +272,11 @@ export default function App() {
           // One screen for chooser and signIn: the landing screen IS the
           // sign-in screen, and the only thing the two states change is whether
           // "continue without an account" is on offer.
-          <SafeAreaView style={styles.authSafeArea}>
+          <SafeAreaView
+            // LandingScreen takes the bottom inset, which the keyboard covers.
+            edges={["top", "left", "right"]}
+            style={styles.authSafeArea}
+          >
             <LandingScreen auth={auth} />
           </SafeAreaView>
         )}
