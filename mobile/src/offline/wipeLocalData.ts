@@ -69,7 +69,6 @@ import {
 } from "./placeRegistry";
 import { cacheEntryLabel, wipeFailureCause } from "./wipeFailure";
 import { OFFLINE_TABLES } from "./wipedStores";
-import { reportWipeFailure } from "../sentry/reportWipeFailure";
 
 /**
  * How long a worker gets to stop before the wipe proceeds without it. Both
@@ -99,11 +98,11 @@ export type WipeResult = {
  */
 export async function wipeAllLocalData(): Promise<WipeResult> {
   const failed = new Set<string>();
-  const reasons: string[] = [];
+  const reasons = new Set<string>();
   const fail = (store: string, step: string, cause: string) => {
     console.error(`Wipe: ${step}: ${cause}`);
     failed.add(store);
-    reasons.push(`${step}: ${cause}`);
+    reasons.add(`${step}: ${cause}`);
   };
   /** One step, tried twice. `step` is a fixed name, never a user's. */
   const clear = async (
@@ -139,14 +138,14 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
   stopSharpenedAreasForWipe();
   const stop = async (step: string, work: () => Promise<void>) => {
     try {
-      if (!(await stoppedInTime(twice(work))))
+      if (!(await stoppedInTime(work)))
         fail(t`an active download`, step, "still-running");
     } catch (err) {
       fail(t`an active download`, step, wipeFailureCause(err));
     }
   };
   await Promise.all([
-    stop("region-downloads", () => cancelAllRegionDownloads()),
+    stop("offline-map-downloads", () => cancelAllRegionDownloads()),
     // The merged NSW map is copied from the saves: held until the deletes are done.
     stop("nsw-map", () => stopNswStoreForWipe()),
     stop("geopdf-import", () => stopGeoPdfImportRun()),
@@ -217,7 +216,7 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     // A static import on purpose: in a dev build every `import()` is a fetch
     // from Metro, so this step failed whenever the dev server was unreachable
     // (release bundles resolve it in-process). Sign-out must not depend on it.
-    await clear(t`map data cache`, "map-tile-cache", () =>
+    await clear(t`map data cache`, "map-data-cache", () =>
       OfflineManager.resetDatabase(),
     );
 
@@ -244,7 +243,7 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     // chose (placeRegistry.ts, WHICH COPIES). After the registry rows, because
     // "saved a map over" is read from them, and after the downloads are
     // cancelled, because a save still queued keeps its region.
-    await clear(t`place names`, "place-registries", lapsePlaceRegistries);
+    await clear(t`place names`, "place-names", lapsePlaceRegistries);
 
     // Files last: the registry rows that point at them are already gone, so a
     // failure here leaves orphaned blobs rather than rows pointing at nothing.
@@ -281,8 +280,7 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
         FileSystem.deleteAsync(`${CACHE_ROOT}${entry}`, { idempotent: true }),
       );
 
-    if (reasons.length > 0) reportWipeFailure(reasons);
-    return { failed: [...failed], reasons };
+    return { failed: [...failed], reasons: [...reasons] };
   } finally {
     resumeMediaDownloadsAfterWipe();
     resumePlaceRegistryAfterWipe();
@@ -291,23 +289,32 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
   }
 }
 
-async function twice(work: () => Promise<unknown>): Promise<void> {
+async function twice(
+  work: () => Promise<unknown>,
+  given: { up: boolean } = { up: false },
+): Promise<void> {
   try {
     await work();
-  } catch {
+  } catch (err) {
     await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    // The wipe has moved on: a second stop now would reach the next account.
+    if (given.up) throw err;
     await work();
   }
 }
 
 /** True when `work` finished on its own; false when the timeout beat it. Throws as it does. */
-async function stoppedInTime(work: Promise<void>): Promise<boolean> {
+async function stoppedInTime(work: () => Promise<void>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const given = { up: false };
   try {
     return await Promise.race([
-      work.then(() => true),
+      twice(work, given).then(() => true),
       new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => resolve(false), STOP_TIMEOUT_MS);
+        timer = setTimeout(() => {
+          given.up = true;
+          resolve(false);
+        }, STOP_TIMEOUT_MS);
       }),
     ]);
   } finally {

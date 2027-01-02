@@ -40,7 +40,7 @@ vi.mock("expo-file-system/legacy", () => ({
     return Promise.resolve();
   },
   readDirectoryAsync: () =>
-    Promise.resolve(["image_cache", "Secret Falls.gpx"]),
+    Promise.resolve(["image_cache", "Secret Falls.gpx", "Hidden Gully.kml"]),
 }));
 // The real file reaches react-native (Flow syntax vitest cannot parse).
 vi.mock("./localStores", () => ({
@@ -51,8 +51,6 @@ vi.mock("./localStores", () => ({
     "file:///cache/logjam-scratch/",
   ],
 }));
-const reportWipeFailure = vi.hoisted(() => vi.fn());
-vi.mock("../sentry/reportWipeFailure", () => ({ reportWipeFailure }));
 vi.mock("./registryDb", () => ({
   getOfflineDb: () => Promise.resolve(fakeDb()),
   notifyRegistryChanged: () => {},
@@ -82,10 +80,11 @@ vi.mock("../geopdf/importRunner", () => ({
     return Promise.resolve();
   },
 }));
+const stopTrack = vi.hoisted(() => vi.fn<() => Promise<void>>());
 vi.mock("../tracks/trackRecorder", () => ({
   stopTrackRecordingForWipe: () => {
     record("stop:track");
-    return Promise.resolve();
+    return stopTrack();
   },
 }));
 const clearRecentSearches = vi.hoisted(() => vi.fn());
@@ -183,7 +182,7 @@ vi.mock("../sync/syncDb", async (importOriginal) => ({
 beforeEach(() => {
   events.length = 0;
   failOn = null;
-  reportWipeFailure.mockClear();
+  stopTrack.mockReset().mockResolvedValue(undefined);
   resetDatabase.mockReset().mockResolvedValue(undefined);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -426,11 +425,9 @@ describe("wipeAllLocalData", () => {
     expect(
       events.filter((e) => e === "delete:file:///cache/image_cache"),
     ).toHaveLength(2);
-    expect(reportWipeFailure).not.toHaveBeenCalled();
   });
 
-  // Mutation: pass the entry's or the error's own text on as the reason, or
-  // drop the `reportWipeFailure` call.
+  // Mutation: pass the entry's or the error's own text on as the reason.
   it("says which steps failed, with no file's name", async () => {
     failOn = (e) => e.startsWith("delete:file:///cache/") || e === "stop:plans";
     const { failed, reasons } = await wipeAllLocalData();
@@ -445,10 +442,31 @@ describe("wipeAllLocalData", () => {
       "cache/image_cache: error",
       "cache/other: error",
     ]);
-    expect(reportWipeFailure).toHaveBeenCalledExactlyOnceWith(reasons);
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(
       "Secret",
     );
+  });
+
+  // Mutation: drop `given.up` from `twice`, and a stop that fails late runs
+  // again once the next account is in.
+  it("does not try a stop again once the wipe has moved on", async () => {
+    vi.useFakeTimers();
+    try {
+      let reject!: (err: Error) => void;
+      stopTrack.mockImplementationOnce(
+        () => new Promise<void>((_, no) => (reject = no)),
+      );
+      const wiping = wipeAllLocalData();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect((await wiping).reasons).toEqual([
+        "track-recording: still-running",
+      ]);
+      reject(new Error("late"));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(stopTrack).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // Red if the area epoch moves after the area list is forgotten: a list
@@ -485,7 +503,7 @@ describe("wipeAllLocalData and the MapLibre tile cache", () => {
     resetDatabase.mockRejectedValue(new Error("boom"));
     expect(await wipeAllLocalData()).toEqual({
       failed: ["map data cache"],
-      reasons: ["map-tile-cache: error"],
+      reasons: ["map-data-cache: error"],
     });
     expect(events).toContain("sql:DELETE FROM map_artifact");
   });

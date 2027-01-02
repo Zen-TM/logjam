@@ -361,6 +361,12 @@ describe("a file-system error from an export", () => {
     expect(event.exception?.values?.[0]?.value).toBe(
       "Unable to delete file: [redacted-path]",
     );
+    // Mutation: move the bare-path pattern below the `content|file` one.
+    expect(
+      scrubBreadcrumb({
+        message: "Can't read file:///data/user/0/cache/Secret Falls.gpx",
+      }).message,
+    ).toBe("Can't read [redacted-url]");
   });
 });
 
