@@ -1,6 +1,6 @@
 # Data-Access Policy (Operator Commitment)
 
-_Last updated: 2026-11-12_
+_Last updated: 2027-01-02_
 
 Logjam is privacy-by-design **for users**. This document is about the one party
 that design does not, by itself, constrain: **the operator** — me, the person who
@@ -122,10 +122,11 @@ _deliberate, recorded, and impossible-to-hide_:
   ([`operations/announcements.md`](operations/announcements.md)).
   Each launch, with its command and the message, is a CloudTrail
   management event in the WORM log. The announcement task reads only account
-  ids, push device tokens and, for one user, their username, and its writes (the
+  ids, push device tokens, the language to write in and, for one user, their username, and its writes (the
   announcement, one inbox row per recipient, and pruning dead push tokens) are logged like any other.
-- **Data minimisation.** No third-party analytics or telemetry. Short retention on
-  topo/LiDAR artifacts. Operational logs are scrubbed so canyon names and
+- **Data minimisation.** No third-party analytics, and crash reports only
+  from users who turn them on. Uploaded LiDAR is deleted once its job ends, and
+  area exports after 7 days. Operational logs are scrubbed so canyon names and
   coordinates never appear in plain text — and the audit logs above record SQL
   with bound parameters _omitted_, so they do not leak coordinates either.
 - **You can leave with your data.** Logjam Web has self-service "Download my
