@@ -116,6 +116,9 @@ export const KIT_COMPONENTS = {
   FormStack: gps(
     "a form's fields at the one field-to-field gap; Logjam Web's dialog body sets it in CSS",
   ),
+  FormScroll: gps(
+    "a full-screen form's scroll, which ends at the keyboard; a browser scrolls the focused field into view itself",
+  ),
   Toggle: both,
   TextArea: web("Logjam GPS's TextField takes multiline"),
   NumberField: web("Logjam GPS's TextField takes a numeric keyboard"),
