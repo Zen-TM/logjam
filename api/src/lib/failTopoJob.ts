@@ -10,6 +10,7 @@ import { logger, safeErrorForLog } from "./logger";
  * Deletes the input ZIP too, as the worker would have: nothing retries from it
  * (retry is a new job and a new upload). Only the caller that won the flip
  * deletes, so a worker that did claim the job keeps its input.
+ * Guard: routes/topoJobsStart.unit.test.ts.
  */
 export async function failTopoJob(
   id: string,

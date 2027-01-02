@@ -158,6 +158,7 @@ describe("POST /topo-jobs/:id/start when the worker cannot launch", () => {
       .mockResolvedValueOnce({ count: 0 });
     const res = await request(app).post("/topo-jobs/job-1/start");
     expect(res.status).toBe(500);
+    expect(updateJobs).toHaveBeenCalledTimes(2);
     expect(deletedKeys()).toEqual([]);
   });
 });
