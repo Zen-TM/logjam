@@ -61,8 +61,8 @@
           safety contact who is not on Logjam, and health information, such
           as medical conditions, allergies or medication.</li>
       <li><strong>Topo jobs:</strong> the area each job covers, the
-          LiDAR inputs you upload (deleted once the job finishes or fails), and
-          the map tiles produced from them.</li>
+          LiDAR inputs you upload (deleted once the job has run), and the map
+          tiles produced from them.</li>
       <li><strong>Devices:</strong> for each Logjam GPS install that allows
           notifications, a push token (an address for sending notifications to
           that phone) and its platform.</li>
@@ -88,11 +88,21 @@
       Logjam GPS keeps a copy of your data on the phone so it works without
       signal, along with any map regions you download for offline use. Your
       location is used on the phone to show where you are and to record tracks
-      you start; it is sent to us only as places, routes and tracks you save,
-      and to work out heights. For heights, while you are signed in, a point or
-      line you are looking at may be sent to our servers, which answer and do
-      not keep it. That includes a track you are still recording. Logjam Web
-      asks for heights the same way. You can use Logjam GPS without an account: that data stays on the
+      you start. It can reach us:
+    </p>
+    <ul>
+      <li>As the places, routes and tracks you save.</li>
+      <li>To work out heights, while you are signed in: a point or line you are
+          looking at, including a track you are still recording, and tracks you
+          have recorded, which Logjam GPS may send in the background. Our
+          servers answer and do not keep it. Logjam Web also asks for the
+          heights of points and lines you look at.</li>
+      <li>Roughly, with or without an account: the map and height files Logjam
+          GPS asks our servers for are those of the area the map shows or you
+          are in.</li>
+    </ul>
+    <p>
+      You can use Logjam GPS without an account: that data stays on the
       phone and is not sent to us until you sign in and link it to an account.
     </p>
 
@@ -100,7 +110,9 @@
     <ul>
       <li>No third-party analytics or advertising. The only telemetry is
           crash reporting in Logjam GPS, which is off until you turn it on
-          (see &ldquo;Crash reports&rdquo; below). Map tiles are fetched from
+          (see &ldquo;Crash reports&rdquo; below), and its daily check for
+          updates, which says if an update failed to start (see &ldquo;App
+          updates&rdquo; below). Map tiles are fetched from
           third-party providers so the map can render &mdash; see
           &ldquo;Third-party map services&rdquo; below for exactly what they
           receive.</li>
@@ -118,7 +130,7 @@
     <h2>How sharing works</h2>
     <p>
       You can share only with Logjam users you are friends with (one of you
-      sends a friend request and the other accepts it, or opens a friend invite
+      sends a friend request and the other accepts it, or accepts a friend invite
       link the other made), and only the places,
       routes and topo maps you choose. Trip plans work differently; see below.
     </p>
@@ -243,17 +255,6 @@
         registers for notifications only if you allow them.
       </li>
       <li>
-        <strong>App updates:</strong> Logjam GPS checks whether a newer version
-        of Logjam GPS is available. About once a day (and
-        when a new update fails at launch), it asks Logjam's own server
-        (<code>api.logjam.earth</code>, on AWS in Sydney and delivered through
-        CloudFront like the rest of Logjam). It sends the installed app
-        version, platform and update channel, a random identifier for the
-        install, which updates the phone is running or could not start, and,
-        after one fails to start, the error message, even if crash reports are
-        off. The server sees your IP address, not your account.
-      </li>
-      <li>
         <strong>Crash reports</strong> (only if you turn them on): sent to
         <strong>Sentry</strong> (United States). See &ldquo;Crash
         reports&rdquo; below.
@@ -270,6 +271,17 @@
       there, and all of your data is stored and processed in Australia
       (<code>ap-southeast-2</code>), apart from what this section and
       &ldquo;Third-party map services&rdquo; describe.
+    </p>
+
+    <h2 id="app-updates">App updates</h2>
+    <p>
+      About once a day (and when a new update fails at launch), Logjam GPS asks
+      Logjam's own server (<code>api.logjam.earth</code>) whether a newer
+      version of itself is available. It sends the installed app version,
+      platform and update channel, a random identifier for the install, and
+      which updates the phone is running or could not start. After an update
+      fails to start it also sends the error message, even if crash reports are
+      off. The server sees your IP address, not your account.
     </p>
 
     <h2>Crash reports</h2>
@@ -451,8 +463,9 @@
           you made. No request to us is required;
           the export is generated on demand. (Media file contents are not
           included in the JSON; the metadata identifies each item. Topo tiles
-          are not included; the job records identify them. What you added to a
-          trip plan belongs to the plan and is not included. Access and
+          are not included; the job records identify them. The write-up, places,
+          routes, files and forms you added to a trip plan belong to the plan
+          and are not included. Access and
           audit logs are not included; ask us if you want what they hold about
           you.)</li>
       <li><strong>Delete:</strong> "Delete account" (the Account panel in

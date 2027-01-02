@@ -125,7 +125,8 @@ _deliberate, recorded, and impossible-to-hide_:
   ids, push device tokens, the language to write in and, for one user, their username, and its writes (the
   announcement, one inbox row per recipient, and pruning dead push tokens) are logged like any other.
 - **Data minimisation.** No third-party analytics, and crash reports only
-  from users who turn them on. Uploaded LiDAR is deleted once its job ends, and
+  from users who turn them on (the update check also says if an update failed to
+  start). Uploaded LiDAR is deleted once its job has run, and
   area exports after 7 days. Operational logs are scrubbed so canyon names and
   coordinates never appear in plain text — and the audit logs above record SQL
   with bound parameters _omitted_, so they do not leak coordinates either.
