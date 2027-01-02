@@ -10,6 +10,16 @@ tag without its section here. How a release is cut: [docs/operations/mobile-rele
 
 ## [Unreleased]
 
+## [0.2.1] - 2027-01-02
+
+### Fixed
+
+- The keyboard no longer covers the field you're typing in when you create an
+  account, enter a code or reset a password.
+- The button that shows a password is inside the password box.
+- Signing out tries again if something can't be removed from the phone, and says
+  what it was if it still can't.
+
 ## [0.2.0] - 2027-01-01
 
 **Before your next trip, update your saved areas on Wi-Fi.** In Saved, open
