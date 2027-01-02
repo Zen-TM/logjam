@@ -320,7 +320,7 @@ stays X.Y.Z: the update must match the build.
 A phone checks for an update about a minute after it starts, when the last
 successful check is 24 hours old or more, on any network
 (`mobile/src/dailyUpdateCheck.ts`; a guest checks too, since the request
-carries no user data, and a build with no channel, such as a local one, does
+carries no account or logbook data, and a build with no channel, such as a local one, does
 not), and
 downloads what it finds without applying it: the update runs from the next
 cold start (`fallbackToCacheTimeout: 0`). So a fix reaches a phone within a

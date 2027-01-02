@@ -6,10 +6,10 @@
 //
 // A guest gets the check too, deliberately not gated through
 // auth/capabilities.ts (mobile/AGENTS.md) and not disabled for a guest
-// (docs/decisions/0007): the request is unauthenticated, carries no user data
-// (only the build's runtime version and channel) and replaces the launch check
-// Expo made for every build, guests included. Without it a guest's phone would
-// never get a fix.
+// (docs/decisions/0007): the request is unauthenticated, carries no account or
+// logbook data (what it does carry is in privacy.html, "App updates") and
+// replaces the launch check Expo made for every build, guests included. Without
+// it a guest's phone would never get a fix.
 import * as Updates from "expo-updates";
 
 import { readPref, writePref } from "./prefsDb";

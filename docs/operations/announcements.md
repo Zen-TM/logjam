@@ -78,8 +78,8 @@ changes; the message travels in an environment variable. This needs the
 maintainer's AWS access, in `ap-southeast-2`.
 
 The task connects as the application's database role, not the master
-account, and reads only user ids and push device tokens (and, with `--to`, matches the
-username given). Its record is the
+account, and reads only user ids, push device tokens and the language to write
+in (and, with `--to`, matches the username given). Its record is the
 `RunTask` call in CloudTrail, command and message included, in the write-once
 audit log ([DATA-ACCESS-POLICY.md](../DATA-ACCESS-POLICY.md)).
 
