@@ -64,7 +64,7 @@ export function CrashReportConsent() {
     >
       <Text
         style={styles.body}
-      >{t`If Logjam GPS crashes, we get the technical details. Reports are anonymous and stripped of place names and coordinates.`}</Text>
+      >{t`If Logjam GPS crashes, or signing out can't clear this phone, we get the technical details. Reports are anonymous and stripped of place names and coordinates.`}</Text>
       <Text
         style={styles.body}
       >{t`Off by default. Change it any time in Settings › Privacy and security.`}</Text>
