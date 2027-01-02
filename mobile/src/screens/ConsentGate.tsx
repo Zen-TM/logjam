@@ -7,7 +7,7 @@
 // welcomed rather than told the terms changed, and answers all three here, in
 // the one request that records its consent.
 import { useState } from "react";
-import { ScrollView, Text } from "react-native";
+import { Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   consentFormProblem,
@@ -24,7 +24,7 @@ import type { SignOutHandler } from "../offline/signOutConfirm";
 import { updateConsent } from "../api/queries";
 import { mayPassUnrecorded } from "./consentPass";
 import { spacing, makeStyles } from "../theme";
-import { Button, ErrorBanner, SwitchRow, TextField } from "../ui";
+import { Button, ErrorBanner, FormScroll, SwitchRow, TextField } from "../ui";
 import { RegionStep } from "./RegionStep";
 import { showsRegionStep } from "./regionChoice";
 import { TermsSwitch } from "./TermsSwitch";
@@ -119,10 +119,9 @@ export function ConsentGate({
   }
 
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
+    <FormScroll
       style={styles.root}
-      contentContainerStyle={[
+      contentStyle={[
         styles.content,
         {
           paddingTop: insets.top + spacing(3),
@@ -184,12 +183,12 @@ export function ConsentGate({
         loading={submitting}
       />
       <Button label={t`Sign out`} variant="ghost" onPress={() => onSignOut()} />
-    </ScrollView>
+    </FormScroll>
   );
 }
 
 const useStyles = makeStyles((theme, textRole) => ({
-  root: { flex: 1, backgroundColor: theme.page },
+  root: { backgroundColor: theme.page },
   content: {
     flexGrow: 1,
     justifyContent: "center",

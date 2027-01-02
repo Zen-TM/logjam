@@ -60,6 +60,7 @@ export { SearchField } from "./SearchField";
 export { PasswordField, TextField } from "./TextField";
 export { PositionField } from "./PositionField";
 export { Field, FormStack } from "./Field";
+export { FormScroll } from "./FormScroll";
 export { TextLink } from "./TextLink";
 export {
   EmptyState,

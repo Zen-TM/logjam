@@ -25,11 +25,11 @@
 // (`CrashReportConsent`, mounted from App.tsx), for a guest and a signed-in
 // user alike.
 import { useState } from "react";
-import { Image, ScrollView, Text, View } from "react-native";
+import { Image, Text, View } from "react-native";
 
 import type { useAuth } from "../auth/useAuth";
 import { radius, spacing, makeStyles, muted } from "../theme";
-import { Button, ErrorBanner, FormStack } from "../ui";
+import { Button, ErrorBanner, FormScroll, FormStack } from "../ui";
 import { AccountForms } from "./AccountForms";
 import { t } from "@logjam/shared";
 
@@ -48,10 +48,7 @@ export function LandingScreen({ auth }: { auth: Auth }) {
 
   return (
     <View style={styles.root}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-      >
+      <FormScroll contentStyle={styles.scroll}>
         <View style={styles.mark}>
           <Image
             source={require("../../assets/logo.png")}
@@ -83,7 +80,7 @@ export function LandingScreen({ auth }: { auth: Auth }) {
             onContinue={auth.chooseGuest}
           />
         )}
-      </ScrollView>
+      </FormScroll>
     </View>
   );
 }

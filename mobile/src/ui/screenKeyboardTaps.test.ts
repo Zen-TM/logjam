@@ -87,7 +87,7 @@ describe("a scrolling list", () => {
       lists(file).map((list) => ({ file: file.slice(root.length), ...list })),
     );
     // A scan that matches nothing proves nothing.
-    expect(all.length).toBeGreaterThanOrEqual(29);
+    expect(all.length).toBeGreaterThanOrEqual(28);
     expect(
       all
         .filter((list) => !list.kept)
