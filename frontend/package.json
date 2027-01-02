@@ -27,7 +27,7 @@
     "@tmcw/togeojson": "^7.1.4",
     "@types/papaparse": "^5.5.3",
     "geomagnetism": "^0.2.0",
-    "lucide-react": "^1.96.0",
+    "lucide-react": "^1.97.0",
     "maplibre-gl": "^6.23.1",
     "oidc-client-ts": "3.5.0",
     "papaparse": "^5.7.2",
