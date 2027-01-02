@@ -50,7 +50,8 @@ user's inbox row in one transaction, then the pushes. A push that fails is
 logged and skipped, since the inbox row is the message.
 
 Add `--to <username>` to either run to send to one person instead, for example
-to answer a [bug report](bug-reports.md). Nobody else gets it, but the push and
+to answer a [bug report](bug-reports.md) or to give notice before closing an
+account. Nobody else gets it, but the push and
 the inbox look the same, so say in the message what it answers.
 
 The output is JSON log lines: `announcement_checked` (the title and
