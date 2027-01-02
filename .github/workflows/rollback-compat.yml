@@ -76,7 +76,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       ministack:
-        image: ministackorg/ministack:1.6.1@sha256:6399e034469c01f0fe18149a79f0de2129dc1b2a40f59d42462ae2b85b2416f0
+        image: ministackorg/ministack:1.6.5@sha256:19d8725a2cf171c6de3a742b9ed83c7a5e6ea7033e67d6be080cda3e1eec4006
         env:
           SERVICES: s3
           DEFAULT_REGION: ap-southeast-2

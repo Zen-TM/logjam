@@ -141,7 +141,7 @@ jobs:
           exit 1
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/logjam-github-actions-plan-role
           aws-region: ${{ secrets.AWS_REGION }}
@@ -255,7 +255,7 @@ jobs:
 
       # Only for the state, which lives in the prod state bucket.
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/logjam-github-actions-plan-role
           aws-region: ${{ secrets.AWS_REGION }}
@@ -268,7 +268,7 @@ jobs:
       # update to those alone as no change (ROOTS.github.unreadable).
       - name: GitHub token for the plan
         id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.SETTINGS_PLAN_APP_CLIENT_ID }}
           private-key: ${{ secrets.SETTINGS_PLAN_APP_KEY }}
